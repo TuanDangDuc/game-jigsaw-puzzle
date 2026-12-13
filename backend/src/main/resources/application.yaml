@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: backend
+  profiles:
+    active: dev
+
+server:
+  port: 8080
+
+jigsaw:
+  tcp:
+    port: 9090
+    max-frame-size: 1048576
+

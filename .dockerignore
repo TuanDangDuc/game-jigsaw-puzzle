@@ -1,0 +1,47 @@
+### Git & Docs ###
+.git
+.gitignore
+.gitattributes
+.github/
+*.md
+
+### OS & Environment ###
+.DS_Store
+Thumbs.db
+.env
+.env.*
+*.log
+logs/
+**/application-dev.yml
+**/application-dev.yaml
+**/application-local.yml
+**/application-local.yaml
+**/application-secret*.yml
+**/application-secret*.yaml
+
+### IDE ###
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+
+### Java / Spring Boot Build Artifacts ###
+**/target/
+**/build/
+**/.gradle/
+*.jar
+*.war
+
+### Flutter / Dart Build Artifacts & Caches ###
+**/.dart_tool/
+**/.pub-cache/
+**/.pub/
+**/Pods/
+**/xcuserdata/
+**/ephemeral/
+coverage/
+
+### Docker ###
+Dockerfile*
+docker-compose*
