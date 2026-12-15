@@ -1,12 +1,10 @@
 package ltm.backend;
 
-import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
+import ltm.backend.network.protocol.Packet;
 import ltm.backend.network.session.ClientSession;
 import ltm.backend.network.session.SessionManager;
 
@@ -62,24 +61,12 @@ public class TcpServerRunner implements CommandLineRunner {
 
     private void handleClient(ClientSession clientSession) {
         try {
-            DataInputStream in = clientSession.getIn();
-
             while (running && clientSession.isActive()) {
-                int length = in.readInt();
-                if (length < 1 || length > maxFrameSize) {
-                    System.out.println("Invalid packet, length=" + length);
-                    break;
-                }
-
-                byte messageType = in.readByte();
-                byte[] payload = new byte[length - 1];
-                in.readFully(payload);
-                clientSession.touchHeartBeat();
-
-                String text = new String(payload, StandardCharsets.UTF_8);
+                Packet packet = clientSession.readPacket(maxFrameSize);
                 System.out.printf("Receive from %s | type=0x%02X | payload=%s%n",
-                        clientSession.getRemoteSocketAddress(), messageType, text);
+                        clientSession.getRemoteSocketAddress(), packet.type(), packet.payloadAsUtf8());
             }
+
         } catch (EOFException e) {
             System.out.println("Client disconnected: " + clientSession.getRemoteSocketAddress());
         } catch (SocketException e) {
