@@ -10,6 +10,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.Getter;
 import lombok.Setter;
+import ltm.backend.network.protocol.Packet;
+import ltm.backend.network.protocol.PacketCodec;
 
 @Getter
 public class ClientSession implements AutoCloseable {
@@ -39,20 +41,11 @@ public class ClientSession implements AutoCloseable {
     }
 
     public  void sendPacket(byte messageType, byte[] payload) throws IOException {
-        byte[] data = (payload != null) ? payload : new byte[0];
-        int length = 1 + data.length;
-
         synchronized (sendLock) {
             if (!isActive()) {
                 throw new IOException("Session closed");
             }
-
-            out.writeInt(length);
-            out.writeByte(messageType);
-            if (data.length > 0) {
-                out.write(data);
-            }
-            out.flush();
+            PacketCodec.encode(out, messageType, payload);
         }
     }
 
@@ -68,6 +61,12 @@ public class ClientSession implements AutoCloseable {
         return socket.getRemoteSocketAddress() != null
                 ? socket.getRemoteSocketAddress().toString()
                 : "unknown";
+    }
+
+    public Packet readPacket(int maxPacketSize) throws IOException {
+        Packet packet = PacketCodec.decode(in, maxPacketSize);
+        touchHeartBeat();
+        return packet;
     }
 
     @Override
