@@ -6,6 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.Getter;
@@ -26,6 +27,12 @@ public class ClientSession implements AutoCloseable {
     @Setter
     private volatile String userId;
     @Setter
+    private volatile String nickname;
+    @Setter
+    private volatile UserRole role;
+    @Setter
+    private volatile UserStatus status = UserStatus.IDLE;
+    @Setter
     private volatile String currentRoomId;
     private volatile long lastHeartBeatTime;
 
@@ -40,13 +47,26 @@ public class ClientSession implements AutoCloseable {
         this.lastHeartBeatTime = System.currentTimeMillis();
     }
 
-    public  void sendPacket(byte messageType, byte[] payload) throws IOException {
+    public void sendPacket(byte messageType, byte[] payload) throws IOException {
         synchronized (sendLock) {
             if (!isActive()) {
                 throw new IOException("Session closed");
             }
             PacketCodec.encode(out, messageType, payload);
         }
+    }
+
+    public void sendJson(byte messageType, String json) throws IOException {
+        byte[] payload = json != null ? json.getBytes(StandardCharsets.UTF_8) : new byte[0];
+        sendPacket(messageType, payload);
+    }
+
+    public boolean isAuthenticated() {
+        return userId != null && nickname != null && role != null;
+    }
+
+    public boolean isInLobby() {
+        return isAuthenticated() && currentRoomId == null;
     }
 
     public  boolean isActive()  {

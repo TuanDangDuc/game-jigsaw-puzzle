@@ -5,7 +5,9 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
@@ -13,6 +15,8 @@ import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
+import ltm.backend.lobby.LobbyService;
+import ltm.backend.network.handler.PacketDispatcher;
 import ltm.backend.network.protocol.Packet;
 import ltm.backend.network.session.ClientSession;
 import ltm.backend.network.session.SessionManager;
@@ -28,8 +32,19 @@ public class TcpServerRunner implements CommandLineRunner {
 
     private final ExecutorService clientExecutor;
     private final SessionManager sessionManager;
+    private final PacketDispatcher packetDispatcher;
+    private final LobbyService lobbyService;
+    private final CountDownLatch readyLatch = new CountDownLatch(1);
     private volatile boolean running = false;
     private ServerSocket serverSocket;
+
+    public int getBoundPort() {
+        return serverSocket != null ? serverSocket.getLocalPort() : -1;
+    }
+
+    public boolean awaitReady(long timeout, TimeUnit unit) throws InterruptedException {
+        return readyLatch.await(timeout, unit);
+    }
 
     @Override
     public void run(String... args) {
@@ -37,7 +52,8 @@ public class TcpServerRunner implements CommandLineRunner {
         Thread.ofVirtual().name("tcp-acceptor").start(() -> {
             try {
                 this.serverSocket = new ServerSocket(tcpPort);
-                System.out.println("TCP server is listening at port " + tcpPort);
+                readyLatch.countDown();
+                System.out.println("TCP server is listening at port " + this.serverSocket.getLocalPort());
 
                 while (running) {
                     Socket client = this.serverSocket.accept();
@@ -50,6 +66,7 @@ public class TcpServerRunner implements CommandLineRunner {
                     clientExecutor.submit(() -> handleClient(session));
                 }
             } catch (IOException e) {
+                readyLatch.countDown();
                 if (running) {
                     e.printStackTrace();
                 } else {
@@ -63,8 +80,7 @@ public class TcpServerRunner implements CommandLineRunner {
         try {
             while (running && clientSession.isActive()) {
                 Packet packet = clientSession.readPacket(maxFrameSize);
-                System.out.printf("Receive from %s | type=0x%02X | payload=%s%n",
-                        clientSession.getRemoteSocketAddress(), packet.type(), packet.payloadAsUtf8());
+                packetDispatcher.dispatch(clientSession, packet);
             }
 
         } catch (EOFException e) {
@@ -74,7 +90,10 @@ public class TcpServerRunner implements CommandLineRunner {
         } catch (IOException e) {
             System.out.println("Read data error: " + e.getMessage());
         } finally {
-            sessionManager.removeSession(clientSession);
+            boolean wasAuthenticated = sessionManager.removeSession(clientSession);
+            if (wasAuthenticated) {
+                lobbyService.onUserDisconnected(clientSession);
+            }
             System.out.printf("Cleaned up session %s (active=%d)%n",
                     clientSession.getSessionId(),
                     sessionManager.getActiveSessionCount());
