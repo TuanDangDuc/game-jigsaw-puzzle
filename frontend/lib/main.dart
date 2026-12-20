@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/lobby/lobby_controller.dart';
-import 'package:frontend/network/mock_socket_service.dart';
 import 'package:frontend/network/socket_service.dart';
+import 'package:frontend/network/tcp_socket_service.dart';
 import 'package:frontend/ui/app_strings.dart';
 import 'package:frontend/ui/app_theme.dart';
 import 'package:frontend/ui/connect_screen.dart';
@@ -37,7 +37,7 @@ class _JigsawDuelAppState extends State<JigsawDuelApp> {
     super.initState();
     _lang = widget.initialLang;
     _controller = LobbyController(
-      socketService: widget.socketService ?? MockSocketService(),
+      socketService: widget.socketService ?? TcpSocketService(),
       prefsLoader: widget.prefsLoader,
     );
   }
