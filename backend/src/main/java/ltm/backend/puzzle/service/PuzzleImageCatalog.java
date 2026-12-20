@@ -3,6 +3,7 @@ package ltm.backend.puzzle.service;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -28,17 +30,25 @@ import ltm.backend.puzzle.model.PuzzleImage;
 @Service
 public class PuzzleImageCatalog {
 
-    @Value("${jigsaw.puzzle.location-pattern:classpath:puzzles/*}")
-    private String locationPattern;
-
-    @Value("${jigsaw.puzzle.chunk-size:32768}")
-    private int chunkSize;
-
-    @Value("${jigsaw.puzzle.require-square:true}")
-    private boolean requireSquare;
+    private final String locationPattern;
+    private final int chunkSize;
+    private final boolean requireSquare;
 
     private final Map<String, PuzzleImage> imagesById = new LinkedHashMap<>();
     private List<PuzzleImage> imageList = List.of();
+
+    public PuzzleImageCatalog(
+            @Value("${jigsaw.puzzle.location-pattern:classpath:puzzles/*}") String locationPattern,
+            @Value("${jigsaw.puzzle.chunk-size:32768}") int chunkSize,
+            @Value("${jigsaw.puzzle.require-square:true}") boolean requireSquare
+    ) {
+        this.locationPattern = Objects.requireNonNull(locationPattern, "locationPattern must not be null");
+        if (chunkSize <= 0) {
+            throw new IllegalArgumentException("chunkSize must be > 0: " + chunkSize);
+        }
+        this.chunkSize = chunkSize;
+        this.requireSquare = requireSquare;
+    }
 
     @PostConstruct
     public void loadImages() throws IOException {
@@ -55,7 +65,14 @@ public class PuzzleImageCatalog {
                 continue;
             }
 
-            byte[] bytes = resource.getInputStream().readAllBytes();
+            byte[] bytes;
+            try (InputStream in = resource.getInputStream()) {
+                bytes = in.readAllBytes();
+            }
+            if (bytes.length == 0) {
+                throw new IllegalStateException("File ảnh bị rỗng: " + fileName);
+            }
+
             BufferedImage buffered = ImageIO.read(new ByteArrayInputStream(bytes));
             if (buffered == null) {
                 throw new IllegalStateException("File không phải ảnh hợp lệ: " + fileName);
@@ -84,7 +101,7 @@ public class PuzzleImageCatalog {
     }
 
     public Optional<PuzzleImage> findById(String imageId) {
-        return Optional.ofNullable(imagesById.get(imageId));
+        return imageId != null ? Optional.ofNullable(imagesById.get(imageId)) : Optional.empty();
     }
 
     public PuzzleImage pickRandomImage() {
