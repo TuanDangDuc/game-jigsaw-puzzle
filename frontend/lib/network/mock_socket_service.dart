@@ -18,8 +18,22 @@ class MockSocketService implements SocketService {
   final String _botNickname = 'bot_rival';
   final String _mockMatchId = 'match_mock_01';
 
+  int _gridRows = 4;
+  int _gridCols = 4;
+  final Set<int> _lockedPieceIds = <int>{};
+
   Timer? _inviteTimer;
   Timer? _botMoveTimer;
+
+  /// Cấu hình kích thước lưới M x N (vd: 4x4, 5x5) và đặt lại trạng thái mảnh đã khóa.
+  void configureMockBoard({required int rows, required int cols}) {
+    if (rows <= 0 || cols <= 0) {
+      throw ArgumentError('rows and cols must be > 0 (got ${rows}x$cols)');
+    }
+    _gridRows = rows;
+    _gridCols = cols;
+    _lockedPieceIds.clear();
+  }
 
   @override
   Stream<Packet> get onPacket => _controller.stream;
@@ -59,24 +73,7 @@ class MockSocketService implements SocketService {
         _emitFakeImageChunk(chunkIndex);
         break;
       case MessageType.pieceMove:
-        if (payload['isDrop'] == true) {
-          final pieceId = (payload['pieceId'] as int?) ?? 0;
-          _emit(
-            Packet(
-              type: MessageType.pieceLocked,
-              json: {
-                'matchId': _mockMatchId,
-                'playerId': _myPlayerId,
-                'pieceId': pieceId,
-                'targetRow': pieceId ~/ 4,
-                'targetCol': pieceId % 4,
-                'lockedCount': 1,
-                'totalPieces': 16,
-                'timestamp': _nowUtc,
-              },
-            ),
-          );
-        }
+        _handlePieceMove(payload);
         break;
       case MessageType.spectatorJoinReq:
         _handleSpectatorJoin(payload);
@@ -178,7 +175,70 @@ class MockSocketService implements SocketService {
     }
   }
 
+  void _handlePieceMove(Map<String, dynamic> payload) {
+    if (payload['isDrop'] != true) return;
+
+    final int pieceId = (payload['pieceId'] as int?) ?? -1;
+    final int totalPieces = _gridRows * _gridCols;
+    if (pieceId < 0 || pieceId >= totalPieces) return;
+
+    final int expectedRow = pieceId ~/ _gridCols;
+    final int expectedCol = pieceId % _gridCols;
+
+    int? droppedRow = payload['targetRow'] as int?;
+    int? droppedCol = payload['targetCol'] as int?;
+
+    if (droppedRow == null || droppedCol == null) {
+      final num? nx = payload['x'] as num?;
+      final num? ny = payload['y'] as num?;
+      if (nx != null && ny != null) {
+        droppedCol = (nx.toDouble() * _gridCols).floor().clamp(0, _gridCols - 1);
+        droppedRow = (ny.toDouble() * _gridRows).floor().clamp(0, _gridRows - 1);
+      }
+    }
+
+    final bool matched = droppedRow == expectedRow && droppedCol == expectedCol;
+    if (!matched || _lockedPieceIds.contains(pieceId)) {
+      return;
+    }
+
+    _lockedPieceIds.add(pieceId);
+    final String matchId = (payload['matchId'] as String?) ?? _mockMatchId;
+
+    _emit(
+      Packet(
+        type: MessageType.pieceLocked,
+        json: {
+          'matchId': matchId,
+          'playerId': _myPlayerId,
+          'pieceId': pieceId,
+          'targetRow': expectedRow,
+          'targetCol': expectedCol,
+          'lockedCount': _lockedPieceIds.length,
+          'totalPieces': totalPieces,
+          'timestamp': _nowUtc,
+        },
+      ),
+    );
+
+    if (_lockedPieceIds.length == totalPieces) {
+      _emit(
+        Packet(
+          type: MessageType.gameOver,
+          json: {
+            'matchId': matchId,
+            'result': 'WIN',
+            'winnerId': _myPlayerId,
+            'reason': 'COMPLETED',
+            'finishedAt': _nowUtc,
+          },
+        ),
+      );
+    }
+  }
+
   void _startMockMatch() {
+    _lockedPieceIds.clear();
      _emit(
       Packet(
         type: MessageType.roomJoined,
