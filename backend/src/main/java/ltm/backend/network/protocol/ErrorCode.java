@@ -1,0 +1,16 @@
+package ltm.backend.network.protocol;
+
+public enum ErrorCode {
+    NICKNAME_TAKEN,
+    INVALID_NICKNAME,
+    UNAUTHORIZED,
+    TARGET_OFFLINE,
+    TARGET_BUSY,
+    INVITE_ALREADY_PENDING,
+    INVITE_EXPIRED,
+    ROOM_NOT_FOUND,
+    MATCH_NOT_FOUND,
+    INVALID_CHUNK,
+    INVALID_PACKET,
+    INTERNAL_ERROR
+}
