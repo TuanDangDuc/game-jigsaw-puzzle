@@ -36,6 +36,8 @@ Quy ước phân luồng dữ liệu:
 | `0x13` | `GAME_OVER` | `S -> Broadcast` | JSON | Server thông báo kết thúc trận đấu, kết quả Thắng/Thua/Hòa, lý do kết thúc và thống kê 2 bên. |
 | `0x14` | `PING` | `C -> S` / `S -> C` | JSON | Gói tin duy trì kết nối (Heartbeat) để phát hiện rớt mạng và đo độ trễ RTT. |
 | `0x15` | `PONG` | `S -> C` / `C -> S` | JSON | Gói tin phản hồi lại `PING` ngay khi nhận được. |
+| `0x16` | `INVITE_CANCEL_REQ` | `C -> S` | JSON | Người mời hủy lời mời thách đấu đang chờ phản hồi. |
+| `0x17` | `INVITE_CANCELLED` | `S -> C` | JSON | Server thông báo lời mời bị hủy, bị từ chối, hết hạn hoặc đối phương mất kết nối. |
 
 ---
 
@@ -164,6 +166,39 @@ Quy ước phân luồng dữ liệu:
 {
   "inviteId": "inv_77410",
   "accepted": true
+}
+```
+
+#### `0x16` — `INVITE_CANCEL_REQ` (`C -> S`)
+*(Cần truyền ít nhất `inviteId` hoặc `targetPlayerId`. Chỉ người gửi lời mời mới được phép hủy).*
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| :--- | :--- | :---: | :--- |
+| `inviteId` | `string` | Optional | Mã lời mời cần hủy (nếu phía Client có lưu). |
+| `targetPlayerId` | `string` | Optional | `playerId` của đối thủ đang được mời. |
+
+```json
+{
+  "targetPlayerId": "usr_9c2b01"
+}
+```
+
+#### `0x17` — `INVITE_CANCELLED` (`S -> C`)
+*(Server gửi để đóng popup chờ / popup nhận thách đấu khi lời mời kết thúc mà không ghép phòng).*
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| :--- | :--- | :---: | :--- |
+| `inviteId` | `string` | Required | Mã lời mời đã bị hủy/đóng. |
+| `fromPlayerId` | `string` | Required | `playerId` người gửi lời mời. |
+| `targetPlayerId` | `string` | Required | `playerId` người nhận lời mời. |
+| `reason` | `string` | Required | Lý do: `"CANCELLED"`, `"DECLINED"`, `"EXPIRED"`, `"DISCONNECTED"`. |
+| `timestamp` | `long` | Required | Thời điểm phát thông báo (`epochMillis` UTC). |
+
+```json
+{
+  "inviteId": "inv_77410",
+  "fromPlayerId": "usr_8f3a12",
+  "targetPlayerId": "usr_9c2b01",
+  "reason": "CANCELLED",
+  "timestamp": 1765632022000
 }
 ```
 

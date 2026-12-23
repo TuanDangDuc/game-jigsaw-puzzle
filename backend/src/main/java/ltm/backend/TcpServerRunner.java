@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
+import ltm.backend.invite.InviteService;
 import ltm.backend.lobby.LobbyService;
 import ltm.backend.network.handler.PacketDispatcher;
 import ltm.backend.network.protocol.Packet;
@@ -34,6 +35,7 @@ public class TcpServerRunner implements CommandLineRunner {
     private final SessionManager sessionManager;
     private final PacketDispatcher packetDispatcher;
     private final LobbyService lobbyService;
+    private final InviteService inviteService;
     private final CountDownLatch readyLatch = new CountDownLatch(1);
     private volatile boolean running = false;
     private ServerSocket serverSocket;
@@ -92,6 +94,7 @@ public class TcpServerRunner implements CommandLineRunner {
         } finally {
             boolean wasAuthenticated = sessionManager.removeSession(clientSession);
             if (wasAuthenticated) {
+                inviteService.onUserDisconnected(clientSession.getUserId());
                 lobbyService.onUserDisconnected(clientSession);
             }
             System.out.printf("Cleaned up session %s (active=%d)%n",
