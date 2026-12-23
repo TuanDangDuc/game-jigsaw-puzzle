@@ -29,4 +29,7 @@ public final class MessageType {
 
     public static final byte PING = 0x14;
     public static final byte PONG = 0x15;
+
+    public static final byte INVITE_CANCEL_REQ = 0x16;
+    public static final byte INVITE_CANCELLED = 0x17;
 }
