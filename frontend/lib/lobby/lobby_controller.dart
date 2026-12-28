@@ -33,6 +33,14 @@ class LobbyController extends ChangeNotifier {
   bool _isConnecting = false;
   String? _errorMessage;
 
+  int _serverClockOffsetMs = 0;
+  OutgoingInvite? _outgoingInvite;
+  IncomingInvite? _incomingInvite;
+  JoinedRoomInfo? _activeRoom;
+  bool _isSubmittingInviteAction = false;
+  String? _lobbyNotice;
+  int _lobbyNoticeVersion = 0;
+
   LobbyController({
     required SocketService socketService,
     Future<SharedPreferences> Function()? prefsLoader,
@@ -45,6 +53,29 @@ class LobbyController extends ChangeNotifier {
   List<ActiveMatchEntry> get matches => _matches;
   bool get isConnecting => _isConnecting;
   String? get errorMessage => _errorMessage;
+
+  OutgoingInvite? get outgoingInvite => _outgoingInvite;
+  IncomingInvite? get incomingInvite => _incomingInvite;
+  JoinedRoomInfo? get activeRoom => _activeRoom;
+  bool get isSubmittingInviteAction => _isSubmittingInviteAction;
+  bool get hasPendingInviteOrRoom =>
+      _outgoingInvite != null || _incomingInvite != null || _activeRoom != null;
+  String? get lobbyNotice => _lobbyNotice;
+  int get lobbyNoticeVersion => _lobbyNoticeVersion;
+
+  int remainingMsFor(int expiresAtUtcMs) {
+    final nowServerUtc = DateTime.now().toUtc().millisecondsSinceEpoch + _serverClockOffsetMs;
+    return (expiresAtUtcMs - nowServerUtc).clamp(0, 30000);
+  }
+
+  void clearLobbyNotice() {
+    _lobbyNotice = null;
+  }
+
+  void _postNotice(String message) {
+    _lobbyNotice = message;
+    _lobbyNoticeVersion++;
+  }
 
   Future<({String host, String port, String nickname})> loadSavedSettings() async {
     final prefs = await _prefsLoader();
@@ -143,6 +174,89 @@ class LobbyController extends ChangeNotifier {
     }
   }
 
+  void sendInvite(PlayerEntry target, AppLang lang) {
+    if (!isAuthenticated || hasPendingInviteOrRoom) return;
+    if (target.status != PlayerStatus.idle || target.playerId == _currentUser?.playerId) {
+      return;
+    }
+    _activeLang = lang;
+    final s = AppStrings(lang);
+    final nowServerUtc = DateTime.now().toUtc().millisecondsSinceEpoch + _serverClockOffsetMs;
+    _outgoingInvite = OutgoingInvite(
+      targetPlayerId: target.playerId,
+      targetNickname: target.nickname,
+      expiresAtUtcMs: nowServerUtc + 30000,
+    );
+    _isSubmittingInviteAction = false;
+    notifyListeners();
+
+    try {
+      _socketService.send(MessageType.inviteReq, {'targetPlayerId': target.playerId});
+    } catch (_) {
+      _outgoingInvite = null;
+      _postNotice(s.errSendFailed);
+      notifyListeners();
+    }
+  }
+
+  void cancelOutgoingInvite(AppLang lang) {
+    final outgoing = _outgoingInvite;
+    if (outgoing == null || _isSubmittingInviteAction) return;
+    _activeLang = lang;
+    final s = AppStrings(lang);
+    _isSubmittingInviteAction = true;
+    notifyListeners();
+
+    try {
+      _socketService.send(
+        MessageType.inviteCancelReq,
+        {'targetPlayerId': outgoing.targetPlayerId},
+      );
+    } catch (_) {
+      _outgoingInvite = null;
+      _isSubmittingInviteAction = false;
+      _postNotice(s.errSendFailed);
+      notifyListeners();
+    }
+  }
+
+  void replyToIncomingInvite(bool accepted, AppLang lang) {
+    final incoming = _incomingInvite;
+    if (incoming == null || _isSubmittingInviteAction) return;
+    _activeLang = lang;
+    final s = AppStrings(lang);
+    _isSubmittingInviteAction = true;
+
+    try {
+      _socketService.send(MessageType.inviteReply, {
+        'inviteId': incoming.inviteId,
+        'accepted': accepted,
+      });
+      if (!accepted) {
+        // BE #12 sends 0x17 DECLINED only to the challenger, so close locally right away.
+        _incomingInvite = null;
+        _isSubmittingInviteAction = false;
+        _postNotice(s.noticeInviteDeclined);
+      }
+      notifyListeners();
+    } catch (_) {
+      _incomingInvite = null;
+      _isSubmittingInviteAction = false;
+      _postNotice(s.errSendFailed);
+      notifyListeners();
+    }
+  }
+
+  void handleLocalInviteExpired(AppLang lang) {
+    if (_outgoingInvite == null && _incomingInvite == null) return;
+    _activeLang = lang;
+    _outgoingInvite = null;
+    _incomingInvite = null;
+    _isSubmittingInviteAction = false;
+    _postNotice(AppStrings(lang).noticeInviteExpired);
+    notifyListeners();
+  }
+
   Future<void> disconnect() async {
     _pendingLogin = null;
     final sub = _packetSub;
@@ -150,13 +264,23 @@ class LobbyController extends ChangeNotifier {
     if (sub != null) {
       unawaited(sub.cancel());
     }
+    _clearSessionState();
+    _errorMessage = null;
+    notifyListeners();
+    await _socketService.disconnect();
+  }
+
+  void _clearSessionState() {
     _currentUser = null;
     _players = const [];
     _matches = const [];
     _isConnecting = false;
-    _errorMessage = null;
-    notifyListeners();
-    await _socketService.disconnect();
+    _serverClockOffsetMs = 0;
+    _outgoingInvite = null;
+    _incomingInvite = null;
+    _activeRoom = null;
+    _isSubmittingInviteAction = false;
+    _lobbyNotice = null;
   }
 
   void _handlePacket(Packet packet) {
@@ -186,7 +310,52 @@ class LobbyController extends ChangeNotifier {
             .toList(growable: false);
         notifyListeners();
         break;
+      case MessageType.inviteNotify:
+        if (!isAuthenticated || _activeRoom != null) return;
+        _outgoingInvite = null;
+        _incomingInvite = IncomingInvite.fromJson(json);
+        _isSubmittingInviteAction = false;
+        notifyListeners();
+        break;
+      case MessageType.inviteCancelled:
+        _handleInviteCancelled(json);
+        break;
+      case MessageType.roomJoined:
+        _outgoingInvite = null;
+        _incomingInvite = null;
+        _isSubmittingInviteAction = false;
+        _activeRoom = JoinedRoomInfo.fromJson(json);
+        notifyListeners();
+        break;
     }
+  }
+
+  void _handleInviteCancelled(Map<String, dynamic> json) {
+    final reason = ((json['reason'] as String?) ?? '').toUpperCase();
+    final fromPlayerId = (json['fromPlayerId'] as String?) ?? '';
+    final s = AppStrings(_activeLang);
+
+    _outgoingInvite = null;
+    _incomingInvite = null;
+    _isSubmittingInviteAction = false;
+
+    switch (reason) {
+      case 'CANCELLED':
+        _postNotice(fromPlayerId == _currentUser?.playerId
+            ? s.noticeInviteCancelled
+            : s.noticeOpponentCancelled);
+        break;
+      case 'DECLINED':
+        _postNotice(s.noticeInviteDeclined);
+        break;
+      case 'EXPIRED':
+        _postNotice(s.noticeInviteExpired);
+        break;
+      case 'DISCONNECTED':
+        _postNotice(s.noticeOpponentDisconnected);
+        break;
+    }
+    notifyListeners();
   }
 
   void _handleLoginRes(Map<String, dynamic> json) {
@@ -194,6 +363,10 @@ class LobbyController extends ChangeNotifier {
     final success = (json['success'] as bool?) ?? (statusStr == 'SUCCESS');
 
     if (success) {
+      final serverTime = (json['serverTime'] as num?)?.toInt();
+      if (serverTime != null) {
+        _serverClockOffsetMs = serverTime - DateTime.now().toUtc().millisecondsSinceEpoch;
+      }
       final nickname = (json['nickname'] as String?) ?? _pendingNickname ?? '';
       final playerId = (json['playerId'] as String?) ?? (json['userId'] as String?) ?? '';
       final role = (json['role'] as String?) ?? 'PLAYER';
@@ -220,9 +393,23 @@ class LobbyController extends ChangeNotifier {
 
   void _handleErrorRes(Map<String, dynamic> json) {
     final code = (json['code'] as String?) ?? '';
+    final refType = (json['refMessageType'] as num?)?.toInt();
     final message = _mapErrorMessage(code, json['message'] as String?);
     if (_pendingLogin != null && !_pendingLogin!.isCompleted) {
       _pendingLogin!.completeError(Exception(message));
+      return;
+    }
+    if (isAuthenticated) {
+      final isInviteRef = refType == MessageType.inviteReq ||
+          refType == MessageType.inviteReply ||
+          refType == MessageType.inviteCancelReq;
+      if (isInviteRef || _outgoingInvite != null || _incomingInvite != null) {
+        _outgoingInvite = null;
+        _incomingInvite = null;
+        _isSubmittingInviteAction = false;
+      }
+      _postNotice(message);
+      notifyListeners();
     } else {
       _errorMessage = message;
       notifyListeners();
@@ -238,6 +425,14 @@ class LobbyController extends ChangeNotifier {
       case 'INVALID_NICKNAME':
       case 'ERR_INVALID_USERNAME':
         return s.errInvalidNick;
+      case 'TARGET_BUSY':
+        return s.errTargetBusy;
+      case 'TARGET_OFFLINE':
+        return s.errTargetOffline;
+      case 'INVITE_ALREADY_PENDING':
+        return s.errInviteAlreadyPending;
+      case 'INVITE_EXPIRED':
+        return s.errInviteExpired;
       default:
         return (serverMessage != null && serverMessage.isNotEmpty)
             ? serverMessage
@@ -252,10 +447,7 @@ class LobbyController extends ChangeNotifier {
     if (sub != null) {
       unawaited(sub.cancel());
     }
-    _currentUser = null;
-    _players = const [];
-    _matches = const [];
-    _isConnecting = false;
+    _clearSessionState();
     _errorMessage = message;
     notifyListeners();
     await _socketService.disconnect();
@@ -267,9 +459,7 @@ class LobbyController extends ChangeNotifier {
       return;
     }
     if (_currentUser != null) {
-      _currentUser = null;
-      _players = const [];
-      _matches = const [];
+      _clearSessionState();
       _errorMessage = message;
       notifyListeners();
     }

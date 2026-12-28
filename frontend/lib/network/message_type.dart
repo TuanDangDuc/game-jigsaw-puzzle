@@ -27,4 +27,7 @@ class MessageType {
 
     static const int ping = 0x14;
     static const int pong = 0x15;
+
+    static const int inviteCancelReq = 0x16;
+    static const int inviteCancelled = 0x17;
 }

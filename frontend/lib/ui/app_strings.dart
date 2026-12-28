@@ -95,5 +95,62 @@ class AppStrings {
       : 'Area for your completed match records.';
   String get historyPlaceholderNote => isVi
       ? 'Màn hình Lịch sử đấu (Placeholder UI) — dữ liệu thật sẽ được nạp qua REST API ở Sprint tiếp theo.'
-      : 'Match History Placeholder UI — real match records will be loaded from the REST API in the next sprint.';
+      : 'Match History Placeholder UI — real match records will load from the REST API in the next sprint.';
+
+  // Invite modals & notices (#13)
+  String get outInviteTitle => isVi ? 'Đang chờ phản hồi...' : 'Waiting for reply...';
+  String outInviteSub(String nickname) => isVi
+      ? 'Đã gửi lời mời thách đấu tới $nickname'
+      : 'Challenge sent to $nickname';
+  String get btnCancelInvite => isVi ? 'Hủy lời mời' : 'Cancel Invite';
+
+  String get inInviteTitle => isVi ? 'Lời mời thách đấu!' : 'Incoming Challenge!';
+  String inInviteSub(String nickname) => isVi
+      ? '$nickname muốn đấu xếp hình 1v1 với bạn.'
+      : '$nickname challenged you to a 1v1 jigsaw duel.';
+  String get btnAcceptInvite => isVi ? 'Chấp nhận' : 'Accept';
+  String get btnDeclineInvite => isVi ? 'Từ chối' : 'Decline';
+
+  String get noticeInviteCancelled => isVi
+      ? 'Bạn đã hủy lời mời thách đấu.'
+      : 'Challenge invite cancelled.';
+  String get noticeOpponentCancelled => isVi
+      ? 'Đối thủ đã hủy lời mời thách đấu.'
+      : 'The challenger cancelled the invite.';
+  String get noticeInviteDeclined => isVi
+      ? 'Lời mời thách đấu đã bị từ chối.'
+      : 'Challenge invite was declined.';
+  String get noticeInviteExpired => isVi
+      ? 'Lời mời thách đấu đã hết hạn.'
+      : 'Challenge invite has expired.';
+  String get noticeOpponentDisconnected => isVi
+      ? 'Đối thủ đã mất kết nối.'
+      : 'Opponent disconnected.';
+
+  String get errTargetBusy => isVi
+      ? 'Người chơi này đang bận hoặc đang trong trận đấu.'
+      : 'This player is busy or already in a match.';
+  String get errTargetOffline => isVi
+      ? 'Người chơi này hiện không còn trực tuyến.'
+      : 'This player is no longer online.';
+  String get errInviteAlreadyPending => isVi
+      ? 'Bạn đang có một lời mời khác chưa kết thúc.'
+      : 'You already have a pending invite.';
+  String get errInviteExpired => isVi
+      ? 'Lời mời không tồn tại hoặc đã hết hạn.'
+      : 'Invite does not exist or has expired.';
+  String get errSendFailed => isVi
+      ? 'Không thể gửi yêu cầu tới máy chủ.'
+      : 'Unable to send request to server.';
+
+  // Match prep screen (after 0x08 ROOM_JOINED)
+  String get matchPrepTitle => isVi ? 'Đã vào phòng đấu!' : 'Room Joined!';
+  String get matchPrepSub => isVi
+      ? 'Đã ghép cặp thành công. Chuẩn bị bước vào trận xếp hình 1v1.'
+      : 'Matched successfully. Getting ready for your 1v1 jigsaw duel.';
+  String get matchPrepWaiting => isVi
+      ? 'Đang chờ máy chủ bắt đầu trận đấu (GAME_START)...'
+      : 'Waiting for server to start the match (GAME_START)...';
+  String get roomLabel => isVi ? 'Phòng' : 'Room';
+  String get matchLabel => isVi ? 'Trận' : 'Match';
 }
