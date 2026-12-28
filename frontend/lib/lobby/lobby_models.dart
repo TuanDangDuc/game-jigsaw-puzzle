@@ -91,3 +91,82 @@ class SessionUser {
     required this.port,
   });
 }
+
+class OutgoingInvite {
+  final String targetPlayerId;
+  final String targetNickname;
+  final int expiresAtUtcMs;
+
+  const OutgoingInvite({
+    required this.targetPlayerId,
+    required this.targetNickname,
+    required this.expiresAtUtcMs,
+  });
+}
+
+class IncomingInvite {
+  final String inviteId;
+  final String fromPlayerId;
+  final String fromNickname;
+  final int expiresAtUtcMs;
+
+  const IncomingInvite({
+    required this.inviteId,
+    required this.fromPlayerId,
+    required this.fromNickname,
+    required this.expiresAtUtcMs,
+  });
+
+  factory IncomingInvite.fromJson(Map<String, dynamic> json) {
+    return IncomingInvite(
+      inviteId: (json['inviteId'] as String?) ?? '',
+      fromPlayerId: (json['fromPlayerId'] as String?) ?? '',
+      fromNickname: (json['fromNickname'] as String?) ?? '',
+      expiresAtUtcMs: (json['expiresAt'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class RoomPlayerEntry {
+  final String playerId;
+  final String nickname;
+
+  const RoomPlayerEntry({
+    required this.playerId,
+    required this.nickname,
+  });
+
+  factory RoomPlayerEntry.fromJson(Map<String, dynamic> json) {
+    return RoomPlayerEntry(
+      playerId: (json['playerId'] as String?) ?? '',
+      nickname: (json['nickname'] as String?) ?? '',
+    );
+  }
+}
+
+class JoinedRoomInfo {
+  final String roomId;
+  final String matchId;
+  final List<RoomPlayerEntry> players;
+  final int createdAt;
+
+  const JoinedRoomInfo({
+    required this.roomId,
+    required this.matchId,
+    required this.players,
+    required this.createdAt,
+  });
+
+  factory JoinedRoomInfo.fromJson(Map<String, dynamic> json) {
+    final rawPlayers = (json['players'] as List?) ?? const [];
+    return JoinedRoomInfo(
+      roomId: (json['roomId'] as String?) ?? '',
+      matchId: (json['matchId'] as String?) ?? '',
+      players: rawPlayers
+          .whereType<Map<String, dynamic>>()
+          .map(RoomPlayerEntry.fromJson)
+          .toList(growable: false),
+      createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
