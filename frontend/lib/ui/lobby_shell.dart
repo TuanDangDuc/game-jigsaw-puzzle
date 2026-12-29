@@ -3,6 +3,7 @@ import 'package:frontend/lobby/lobby_controller.dart';
 import 'package:frontend/lobby/lobby_models.dart';
 import 'package:frontend/ui/app_strings.dart';
 import 'package:frontend/ui/app_theme.dart';
+import 'package:frontend/ui/invite_dialogs.dart';
 
 class LobbyShell extends StatefulWidget {
   final LobbyController controller;
@@ -26,16 +27,51 @@ class LobbyShell extends StatefulWidget {
 
 class _LobbyShellState extends State<LobbyShell> {
   int _tabIndex = 0;
+  int _lastNoticeVersion = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastNoticeVersion = widget.controller.lobbyNoticeVersion;
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant LobbyShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      _lastNoticeVersion = widget.controller.lobbyNoticeVersion;
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+    final version = widget.controller.lobbyNoticeVersion;
+    final notice = widget.controller.lobbyNotice;
+    if (version != _lastNoticeVersion && notice != null) {
+      _lastNoticeVersion = version;
+      widget.controller.clearLobbyNotice();
+      _showNotice(notice);
+    }
+  }
 
   void _showNotice(String message) {
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..removeCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(message, style: AppTheme.body(color: Colors.white)),
           backgroundColor: AppColors.navy,
           behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
+          duration: const Duration(seconds: 3),
         ),
       );
   }
@@ -45,55 +81,90 @@ class _LobbyShellState extends State<LobbyShell> {
     final s = AppStrings(widget.lang);
 
     return Scaffold(
-      body: PastelBackdrop(
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1280),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
-                child: Column(
-                  children: [
-                    _TopBar(
-                      controller: widget.controller,
-                      s: s,
-                      tabIndex: _tabIndex,
-                      onSelectTab: (idx) => setState(() => _tabIndex = idx),
-                      onToggleLang: widget.onToggleLang,
-                    ),
-                    const SizedBox(height: 20),
-                    Expanded(
-                      child: IndexedStack(
-                        index: _tabIndex,
-                        children: [
-                          _LobbySplitView(
-                            controller: widget.controller,
-                            s: s,
-                            onInvite: (player) {
-                              if (widget.onInvitePlayer != null) {
-                                widget.onInvitePlayer!(player);
-                              } else {
-                                _showNotice(s.inviteQueuedNotice(player.nickname));
-                              }
-                            },
-                            onWatch: (match) {
-                              if (widget.onWatchMatch != null) {
-                                widget.onWatchMatch!(match);
-                              } else {
-                                _showNotice(s.watchNotice(match.matchId));
-                              }
-                            },
-                          ),
-                          _MatchHistoryPlaceholder(s: s),
-                        ],
+      body: ListenableBuilder(
+        listenable: widget.controller,
+        builder: (context, _) {
+          final outgoing = widget.controller.outgoingInvite;
+          final incoming = widget.controller.incomingInvite;
+
+          return Stack(
+            children: [
+              PastelBackdrop(
+                child: SafeArea(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1280),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
+                        child: Column(
+                          children: [
+                            _TopBar(
+                              controller: widget.controller,
+                              s: s,
+                              tabIndex: _tabIndex,
+                              onSelectTab: (idx) => setState(() => _tabIndex = idx),
+                              onToggleLang: widget.onToggleLang,
+                            ),
+                            const SizedBox(height: 20),
+                            Expanded(
+                              child: IndexedStack(
+                                index: _tabIndex,
+                                children: [
+                                  _LobbySplitView(
+                                    controller: widget.controller,
+                                    s: s,
+                                    onInvite: (player) {
+                                      if (widget.onInvitePlayer != null) {
+                                        widget.onInvitePlayer!(player);
+                                      } else {
+                                        widget.controller.sendInvite(player, widget.lang);
+                                      }
+                                    },
+                                    onWatch: (match) {
+                                      if (widget.onWatchMatch != null) {
+                                        widget.onWatchMatch!(match);
+                                      } else {
+                                        _showNotice(s.watchNotice(match.matchId));
+                                      }
+                                    },
+                                  ),
+                                  _MatchHistoryPlaceholder(s: s),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
+              if (outgoing != null)
+                Positioned.fill(
+                  child: OutgoingInviteModal(
+                    invite: outgoing,
+                    remainingMsProvider: widget.controller.remainingMsFor,
+                    s: s,
+                    isSubmitting: widget.controller.isSubmittingInviteAction,
+                    onCancel: () => widget.controller.cancelOutgoingInvite(widget.lang),
+                    onExpired: () => widget.controller.handleLocalInviteExpired(widget.lang),
+                  ),
+                )
+              else if (incoming != null)
+                Positioned.fill(
+                  child: IncomingInviteModal(
+                    invite: incoming,
+                    remainingMsProvider: widget.controller.remainingMsFor,
+                    s: s,
+                    isSubmitting: widget.controller.isSubmittingInviteAction,
+                    onAccept: () => widget.controller.replyToIncomingInvite(true, widget.lang),
+                    onDecline: () => widget.controller.replyToIncomingInvite(false, widget.lang),
+                    onExpired: () => widget.controller.handleLocalInviteExpired(widget.lang),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -334,6 +405,7 @@ class _LobbySplitView extends StatelessWidget {
         final playersPanel = _PlayersPanel(
           players: controller.players,
           currentUser: controller.currentUser,
+          inviteLocked: controller.hasPendingInviteOrRoom,
           s: s,
           onInvite: onInvite,
         );
@@ -372,12 +444,14 @@ class _LobbySplitView extends StatelessWidget {
 class _PlayersPanel extends StatelessWidget {
   final List<PlayerEntry> players;
   final SessionUser? currentUser;
+  final bool inviteLocked;
   final AppStrings s;
   final ValueChanged<PlayerEntry> onInvite;
 
   const _PlayersPanel({
     required this.players,
     required this.currentUser,
+    required this.inviteLocked,
     required this.s,
     required this.onInvite,
   });
@@ -408,6 +482,7 @@ class _PlayersPanel extends StatelessWidget {
                       return _PlayerTile(
                         player: p,
                         isSelf: isSelf,
+                        inviteLocked: inviteLocked,
                         s: s,
                         onInvite: () => onInvite(p),
                       );
@@ -423,12 +498,14 @@ class _PlayersPanel extends StatelessWidget {
 class _PlayerTile extends StatelessWidget {
   final PlayerEntry player;
   final bool isSelf;
+  final bool inviteLocked;
   final AppStrings s;
   final VoidCallback onInvite;
 
   const _PlayerTile({
     required this.player,
     required this.isSelf,
+    required this.inviteLocked,
     required this.s,
     required this.onInvite,
   });
@@ -447,7 +524,7 @@ class _PlayerTile extends StatelessWidget {
       PlayerStatus.inviting => (AppColors.yellow, s.statusInviting),
       PlayerStatus.inMatch => (AppColors.pink, s.statusInMatch),
     };
-    final canInvite = !isSelf && player.status == PlayerStatus.idle;
+    final canInvite = !isSelf && !inviteLocked && player.status == PlayerStatus.idle;
     final letter = player.nickname.isNotEmpty ? player.nickname[0].toUpperCase() : '?';
     final avatarColor = _avatarPalette[player.nickname.hashCode.abs() % _avatarPalette.length];
 

@@ -6,6 +6,7 @@ import 'package:frontend/ui/app_strings.dart';
 import 'package:frontend/ui/app_theme.dart';
 import 'package:frontend/ui/connect_screen.dart';
 import 'package:frontend/ui/lobby_shell.dart';
+import 'package:frontend/ui/match_prep_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -63,6 +64,13 @@ class _JigsawDuelAppState extends State<JigsawDuelApp> {
       home: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
+          if (_controller.activeRoom != null) {
+            return MatchPrepScreen(
+              controller: _controller,
+              lang: _lang,
+              onToggleLang: _toggleLang,
+            );
+          }
           if (_controller.isAuthenticated) {
             return LobbyShell(
               controller: _controller,

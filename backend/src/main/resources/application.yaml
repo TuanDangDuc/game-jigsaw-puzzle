@@ -11,6 +11,8 @@ jigsaw:
   tcp:
     port: 9090
     max-frame-size: 1048576
+  invite:
+    timeout-ms: 30000
   puzzle:
     location-pattern: "classpath:puzzles/*"
     chunk-size: 32768

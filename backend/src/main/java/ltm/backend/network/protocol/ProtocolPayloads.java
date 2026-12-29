@@ -49,4 +49,31 @@ public final class ProtocolPayloads {
             long startTime) {}
 
     public record MatchListSync(List<MatchSummary> matches, long timestamp) {}
+
+    public record InviteReq(String targetPlayerId) {}
+
+    public record InviteNotify(
+            String inviteId,
+            String fromPlayerId,
+            String fromNickname,
+            long expiresAt) {}
+
+    public record InviteReply(String inviteId, boolean accepted) {}
+
+    public record InviteCancelReq(String inviteId, String targetPlayerId) {}
+
+    public record InviteCancelled(
+            String inviteId,
+            String fromPlayerId,
+            String targetPlayerId,
+            String reason,
+            long timestamp) {}
+
+    public record RoomPlayerInfo(String playerId, String nickname) {}
+
+    public record RoomJoined(
+            String roomId,
+            String matchId,
+            List<RoomPlayerInfo> players,
+            long createdAt) {}
 }
