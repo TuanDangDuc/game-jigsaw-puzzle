@@ -33,15 +33,17 @@ public class PingPacketHandler implements PacketHandler{
     public void handle(ClientSession session, Packet packet) throws IOException {
         session.touchHeartBeat();
 
+        Integer seq = null;
         Long clientTimestamp = null;
         if (packet.payload().length > 0) {
             PingReq req = objectMapper.readValue(packet.payload(), PingReq.class);
             if (req != null) {
+                seq = req.seq();
                 clientTimestamp = req.timestamp();
             }
         }
 
-        PongRes pong = new PongRes(clientTimestamp, System.currentTimeMillis());
+        PongRes pong = new PongRes(seq, clientTimestamp, System.currentTimeMillis());
         packetSender.sendJson(session, MessageType.PONG, pong);
     }
 }
