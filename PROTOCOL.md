@@ -520,10 +520,12 @@ Payload của `0x0B` **không phải JSON** mà là mảng byte nhị phân theo
 #### `0x14` — `PING` (`C -> S` / `S -> C`)
 | Trường | Kiểu | Bắt buộc | Mô tả |
 | :--- | :--- | :---: | :--- |
+| `seq` | `int` | Optional | Số thứ tự gói `PING` tăng dần do Client sinh để đối chiếu đúng gói `PONG` và đo RTT bằng `Stopwatch`. |
 | `timestamp` | `long` | Optional | Mốc thời gian gửi (`epochMillis` UTC) dùng để tính RTT (độ trễ mạng). Có thể gửi `{}` nếu không đo RTT. |
 
 ```json
 {
+  "seq": 1,
   "timestamp": 1765632130000
 }
 ```
@@ -531,11 +533,13 @@ Payload của `0x0B` **không phải JSON** mà là mảng byte nhị phân theo
 #### `0x15` — `PONG` (`S -> C` / `C -> S`)
 | Trường | Kiểu | Bắt buộc | Mô tả |
 | :--- | :--- | :---: | :--- |
+| `seq` | `int` | Optional | Trả nguyên giá trị `seq` nhận từ gói `PING` tương ứng. |
 | `timestamp` | `long` | Optional | Trả nguyên giá trị `timestamp` nhận từ gói `PING` tương ứng. |
 | `serverTime` | `long` | Optional | Thời gian hiện tại trên Server (`epochMillis` UTC). |
 
 ```json
 {
+  "seq": 1,
   "timestamp": 1765632130000,
   "serverTime": 1765632130018
 }
