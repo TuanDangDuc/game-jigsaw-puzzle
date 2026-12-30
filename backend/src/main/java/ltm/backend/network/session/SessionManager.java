@@ -168,4 +168,8 @@ public class SessionManager {
         sessionsByUserId.clear();
         sessionsByNickname.clear();
     }
+
+    public List<ClientSession> getAllSessionsSnapshot() {
+        return List.copyOf(sessionsById.values());
+    }
 }

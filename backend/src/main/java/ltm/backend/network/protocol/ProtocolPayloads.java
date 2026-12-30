@@ -76,4 +76,10 @@ public final class ProtocolPayloads {
             String matchId,
             List<RoomPlayerInfo> players,
             long createdAt) {}
+
+    public record PingReq(Long timestamp) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PongRes(Long timestamp, long serverTime) {}
+    
 }
