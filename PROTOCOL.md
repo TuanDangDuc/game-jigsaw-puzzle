@@ -38,6 +38,7 @@ Quy ước phân luồng dữ liệu:
 | `0x15` | `PONG` | `S -> C` / `C -> S` | JSON | Gói tin phản hồi lại `PING` ngay khi nhận được. |
 | `0x16` | `INVITE_CANCEL_REQ` | `C -> S` | JSON | Người mời hủy lời mời thách đấu đang chờ phản hồi. |
 | `0x17` | `INVITE_CANCELLED` | `S -> C` | JSON | Server thông báo lời mời bị hủy, bị từ chối, hết hạn hoặc đối phương mất kết nối. |
+| `0x18` | `CLIENT_READY` | `C -> S` | JSON | Client báo đã tải đủ 100% ảnh, kiểm tra toàn vẹn CRC32/SHA-256 và cắt mảnh hoàn tất; Server chỉ kích hoạt tính giờ khi cả 2 người chơi đã sẵn sàng. |
 
 ---
 
@@ -224,7 +225,7 @@ Quy ước phân luồng dữ liệu:
 
 ---
 
-### 3.4. Nhóm Khởi tạo & Truyền dữ liệu ảnh (`0x09` – `0x0B`)
+### 3.4. Nhóm Khởi tạo & Truyền dữ liệu ảnh (`0x09` – `0x0B`, `0x18`)
 
 #### `0x09` — `GAME_START` (`S -> Broadcast`)
 | Trường | Kiểu | Bắt buộc | Mô tả |
@@ -234,12 +235,13 @@ Quy ước phân luồng dữ liệu:
 | `gridRows` | `int` | Required | Số hàng của lưới ghép (vd: `4`). |
 | `gridCols` | `int` | Required | Số cột của lưới ghép (vd: `4`). |
 | `totalPieces` | `int` | Required | Tổng số mảnh (`gridRows * gridCols`). |
+| `shuffledPieceIds` | `array<int>` | Required | Mảng thứ tự xáo trộn mảnh cố định cho phòng (đồng bộ 100% giữa Player A và Player B). |
 | `totalBytes` | `long` | Required | Tổng dung lượng file ảnh gốc (bytes). |
-| `chunkSize` | `int` | Required | Kích thước tối đa mỗi chunk (mặc định `32768` bytes = 32 KB). |
+| `chunkSize` | `int` | Required | Kích thước tối đa mỗi chunk (mặc định `32768` bytes = 32 KB; Client đọc động theo trường này). |
 | `totalChunks` | `int` | Required | Tổng số phân đoạn: `ceil(totalBytes / chunkSize)`. |
 | `imageChecksum` | `string` | Required | Mã băm **SHA-256** (chuỗi Hex 64 ký tự) của toàn bộ file ảnh gốc để kiểm tra toàn vẹn sau khi ghép xong. |
-| `startTime` | `long` | Required | Thời điểm bắt đầu tính giờ (`epochMillis` UTC). |
-| `durationMs` | `long` | Required | Thời lượng tối đa của trận đấu (vd: `180000` = 3 phút). |
+| `startTime` | `long` | Required | Thời điểm bắt đầu tính giờ (`epochMillis` UTC); bằng `0` trong pha tải ảnh `LOADING_IMAGE` cho tới khi cả 2 Client gửi `0x18 CLIENT_READY`. |
+| `durationMs` | `long` | Required | Thời lượng tối đa của trận đấu (vd: `120000` = 2 phút, `180000` = 3 phút). |
 
 ```json
 {
@@ -248,12 +250,13 @@ Quy ước phân luồng dữ liệu:
   "gridRows": 4,
   "gridCols": 4,
   "totalPieces": 16,
+  "shuffledPieceIds": [7, 2, 14, 0, 9, 5, 11, 3, 15, 1, 8, 12, 4, 10, 6, 13],
   "totalBytes": 245760,
   "chunkSize": 32768,
   "totalChunks": 8,
   "imageChecksum": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "startTime": 1765632030000,
-  "durationMs": 180000
+  "startTime": 0,
+  "durationMs": 120000
 }
 ```
 
@@ -288,7 +291,21 @@ Payload của `0x0B` **không phải JSON** mà là mảng byte nhị phân theo
 
 > **Quy trình kiểm tra toàn vẹn phía Client:**
 > 1. Tính `CRC32(rawData)` và đối chiếu với 4 bytes `crc32`. Nếu lệch, gửi lại `0x0A IMAGE_CHUNK_REQ` cho `chunkIndex` đó.
-> 2. Khi đủ `totalChunks`, ghép lại thành file ảnh hoàn chỉnh và đối chiếu `SHA-256(fullImage)` với `imageChecksum` từ `0x09 GAME_START` (hoặc `0x12 SPECTATOR_JOIN_RES`).
+> 2. Khi đủ `totalChunks`, ghép lại thành file ảnh hoàn chỉnh và đối chiếu `totalBytes` + `SHA-256(fullImage)` với `imageChecksum` từ `0x09 GAME_START` (hoặc `0x12 SPECTATOR_JOIN_RES`).
+> 3. Chỉ khi toàn vẹn 100%, Client mới được cắt mảnh ghép và gửi `0x18 CLIENT_READY` lên Server.
+
+#### `0x18` — `CLIENT_READY` (`C -> S`)
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| :--- | :--- | :---: | :--- |
+| `matchId` | `string` | Required | Mã trận đấu mà Client đã tải đủ 100% ảnh, kiểm tra toàn vẹn và cắt mảnh hoàn tất. |
+
+```json
+{
+  "matchId": "match_20261213_01"
+}
+```
+
+> **Cơ chế đồng bộ sẵn sàng (2-Client Barrier):** Server giữ phòng ở trạng thái `LOADING_IMAGE` (chưa đếm giờ) cho tới khi nhận đủ `0x18 CLIENT_READY` từ **cả 2 người chơi**. Khi người chơi thứ 2 báo sẵn sàng, Server chuyển phòng sang `PLAYING`, chốt mốc thời gian bắt đầu thực tế và phát `0x0F BOARD_STATE_SYNC` khởi tạo tới cả 2 Client.
 
 ---
 

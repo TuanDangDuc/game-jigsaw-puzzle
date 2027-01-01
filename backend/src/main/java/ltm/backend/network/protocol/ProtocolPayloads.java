@@ -81,5 +81,42 @@ public final class ProtocolPayloads {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PongRes(Integer seq, Long timestamp, long serverTime) {}
-    
+
+    public record GameStart(
+            String matchId,
+            String imageId,
+            int gridRows,
+            int gridCols,
+            int totalPieces,
+            List<Integer> shuffledPieceIds,
+            long totalBytes,
+            int chunkSize,
+            int totalChunks,
+            String imageChecksum,
+            long startTime,
+            long durationMs) {}
+
+    public record ImageChunkReq(String matchId, Integer chunkIndex) {}
+
+    public record ClientReadyReq(String matchId) {}
+
+    public record LockedPieceInfo(int pieceId, int targetRow, int targetCol) {}
+
+    public record LoosePieceInfo(int pieceId, double x, double y) {}
+
+    public record PlayerBoardSnapshot(
+            String playerId,
+            String nickname,
+            boolean connected,
+            int lockedCount,
+            List<LockedPieceInfo> lockedPieces,
+            List<LoosePieceInfo> loosePieces) {}
+
+    public record BoardStateSync(
+            String matchId,
+            long remainingMs,
+            int totalPieces,
+            List<PlayerBoardSnapshot> boards,
+            long timestamp) {}
+
 }
