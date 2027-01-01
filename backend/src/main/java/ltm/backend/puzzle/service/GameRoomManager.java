@@ -35,6 +35,36 @@ public class GameRoomManager {
         this.snapToleranceRatio = snapToleranceRatio;
     }
 
+    public GameRoomState createLoadingRoom(
+            String roomId,
+            String matchId,
+            DifficultyLevel difficulty,
+            String player1Id, String player1Nickname,
+            String player2Id, String player2Nickname
+    ) {
+        PuzzleDefinition definition = puzzleGeneratorService.generate(difficulty);
+        return createLoadingRoomWithDefinition(
+                roomId, matchId, definition,
+                player1Id, player1Nickname,
+                player2Id, player2Nickname
+        );
+    }
+
+    public GameRoomState createLoadingRoomWithDefinition(
+            String roomId,
+            String matchId,
+            PuzzleDefinition definition,
+            String player1Id, String player1Nickname,
+            String player2Id, String player2Nickname
+    ) {
+        return createRoomWithDefinition(
+                roomId, matchId, definition,
+                player1Id, player1Nickname,
+                player2Id, player2Nickname,
+                0L
+        );
+    }
+
     public GameRoomState createRoom(
             String roomId,
             String matchId,

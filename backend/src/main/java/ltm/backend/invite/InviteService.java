@@ -11,11 +11,13 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PreDestroy;
 import ltm.backend.lobby.LobbyService;
+import ltm.backend.puzzle.service.MatchImageTransferService;
 import ltm.backend.network.handler.PacketSender;
 import ltm.backend.network.protocol.ErrorCode;
 import ltm.backend.network.protocol.MessageType;
@@ -40,6 +42,7 @@ public class InviteService {
     private final SessionManager sessionManager;
     private final PacketSender packetSender;
     private final LobbyService lobbyService;
+    private final ObjectProvider<MatchImageTransferService> matchImageTransferServiceProvider;
     private final long inviteTimeoutMs;
 
     private final ReentrantLock inviteLock = new ReentrantLock();
@@ -55,10 +58,12 @@ public class InviteService {
             SessionManager sessionManager,
             PacketSender packetSender,
             LobbyService lobbyService,
+            ObjectProvider<MatchImageTransferService> matchImageTransferServiceProvider,
             @Value("${jigsaw.invite.timeout-ms:30000}") long inviteTimeoutMs) {
         this.sessionManager = sessionManager;
         this.packetSender = packetSender;
         this.lobbyService = lobbyService;
+        this.matchImageTransferServiceProvider = matchImageTransferServiceProvider;
         this.inviteTimeoutMs = inviteTimeoutMs;
     }
 
@@ -273,6 +278,11 @@ public class InviteService {
         if (roomJoinedPayload != null) {
             safeSendJson(sender, MessageType.ROOM_JOINED, roomJoinedPayload);
             safeSendJson(responder, MessageType.ROOM_JOINED, roomJoinedPayload);
+            final ClientSession p1 = sender;
+            final ClientSession p2 = responder;
+            final RoomJoined joined = roomJoinedPayload;
+            matchImageTransferServiceProvider.ifAvailable(
+                    service -> service.startMatchImageTransfer(joined.roomId(), joined.matchId(), p1, p2));
             lobbyService.broadcastLobbyState();
             return;
         }

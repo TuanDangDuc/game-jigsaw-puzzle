@@ -17,4 +17,5 @@ jigsaw:
     location-pattern: "classpath:puzzles/*"
     chunk-size: 32768
     require-square: true
+    default-difficulty: EASY
     snap-tolerance-ratio: 0.35 # ngưỡng sai số so với cạnh vuông (0.35 = 35%)
